@@ -1,26 +1,17 @@
 
 import { useState } from 'react'
 import './App.css'
-
-const navigation = [
-  { icon: '⌂', label: 'Overview' },
-  { icon: '◈', label: 'AI Agents' },
-  { icon: '⌘', label: 'MCP Connections' },
-  { icon: '▤', label: 'Activity Logs' },
-]
+import Sidebar from './components/Sidebar'
+import AgentControls from './components/AgentControls'
+import ActivityLog from './components/ActivityLog'
 
 function App() {
   const [activePage, setActivePage] = useState('Overview')
-
-  // Demo agent state
   const [agentStatus, setAgentStatus] = useState('Idle')
-
-  // No real MCP server is connected yet
   const [isConnected, setIsConnected] = useState(false)
-
-  // Store recent actions in React state
   const [activities, setActivities] = useState([])
 
+  // Record recent dashboard actions
   const addActivity = (message, type = 'info') => {
     setActivities((previous) => [
       {
@@ -33,6 +24,7 @@ function App() {
     ].slice(0, 50))
   }
 
+  // Demo agent controls
   const runAgent = () => {
     setAgentStatus('Running')
     addActivity('Demo Research Agent started', 'success')
@@ -48,6 +40,7 @@ function App() {
     addActivity('Demo Research Agent stopped', 'warning')
   }
 
+  // Simulated MCP connection toggle
   const toggleConnection = () => {
     const nextStatus = !isConnected
     setIsConnected(nextStatus)
@@ -60,83 +53,13 @@ function App() {
     )
   }
 
-  const statusClass = (status) =>
-    status.toLowerCase().replace(/\s+/g, '-')
-
-  const renderActivities = (limit) => {
-    const visibleActivities = activities.slice(
-      0,
-      limit ?? activities.length
-    )
-
-    if (visibleActivities.length === 0) {
-      return (
-        <p className="empty-state">
-          No activity yet. Try an action to see it recorded here.
-        </p>
-      )
-    }
-
-    return (
-      <div className="activity-list">
-        {visibleActivities.map((activity) => (
-          <article className="activity-item" key={activity.id}>
-            <span
-              className={`activity-dot ${activity.type}`}
-            />
-            <div className="activity-details">
-              <p>{activity.message}</p>
-              <span>{activity.time}</span>
-            </div>
-          </article>
-        ))}
-      </div>
-    )
-  }
-
   return (
     <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-icon">A</div>
-          <div>
-            <h2>AINOS</h2>
-            <span>AI Operating System</span>
-          </div>
-        </div>
-
-        <div className="nav-heading">WORKSPACE</div>
-
-        <nav className="navigation">
-          {navigation.map((item) => (
-            <button
-              className={`nav-item ${
-                activePage === item.label ? 'active' : ''
-              }`}
-              key={item.label}
-              type="button"
-              onClick={() => setActivePage(item.label)}
-            >
-              <span className="nav-icon">{item.icon}</span>
-              {item.label}
-            </button>
-          ))}
-        </nav>
-
-        <div className="sidebar-bottom">
-          <span
-            className={`status-dot ${
-              isConnected ? 'connected' : ''
-            }`}
-          />
-          <div>
-            <strong>
-              {isConnected ? 'Demo connected' : 'No backend connected'}
-            </strong>
-            <span>Frontend preview mode</span>
-          </div>
-        </div>
-      </aside>
+      <Sidebar
+        activePage={activePage}
+        setActivePage={setActivePage}
+        isConnected={isConnected}
+      />
 
       <main className="main-content">
         <header className="topbar">
@@ -144,29 +67,35 @@ function App() {
             <span className="breadcrumb">Workspace /</span>
             <strong>{activePage}</strong>
           </div>
+
           <div className="user-avatar">V</div>
         </header>
 
         <section className="dashboard">
+          {/* Page heading */}
           <div className="welcome">
             <div>
               <span className="eyebrow">COMMAND CENTER</span>
+
               <h1>
                 {activePage === 'Overview'
                   ? 'Welcome to AINOS'
                   : activePage}
               </h1>
+
               <p>
                 {activePage === 'Overview'
                   ? 'Your AI workspace, organized in one place.'
                   : `Manage your ${activePage.toLowerCase()} workspace.`}
               </p>
             </div>
+
             <span className="preview-badge">
               ◉ Frontend Demo
             </span>
           </div>
 
+          {/* Overview page */}
           {activePage === 'Overview' && (
             <>
               <div className="section-heading">
@@ -184,7 +113,9 @@ function App() {
                 </article>
 
                 <article className="stat-card">
-                  <span className="stat-label">MCP Connections</span>
+                  <span className="stat-label">
+                    MCP Connections
+                  </span>
                   <strong>{isConnected ? 1 : 0}</strong>
                   <span className="stat-note">
                     {isConnected
@@ -195,68 +126,36 @@ function App() {
 
                 <article className="stat-card">
                   <span className="stat-label">Active Tasks</span>
-                  <strong>{agentStatus === 'Running' ? 1 : 0}</strong>
+                  <strong>
+                    {agentStatus === 'Running' ? 1 : 0}
+                  </strong>
                   <span className="stat-note">
                     Agent status: {agentStatus}
                   </span>
                 </article>
               </div>
 
+              {/* Agent controls */}
               <div className="content-panel">
                 <div className="section-heading">
                   <h2>Agent controls</h2>
                   <span>Demo agent</span>
                 </div>
 
-                <div className="agent-card">
-                  <div className="agent-info">
-                    <div className="workspace-icon">◈</div>
-                    <div>
-                      <h3>Demo Research Agent</h3>
-                      <p>
-                        Sample agent for testing dashboard interactions.
-                      </p>
-                    </div>
-                  </div>
-
-                  <span
-                    className={`state-badge ${statusClass(agentStatus)}`}
-                  >
-                    {agentStatus}
-                  </span>
-
-                  <div className="action-buttons">
-                    <button
-                      className="action-button primary"
-                      onClick={runAgent}
-                      disabled={agentStatus === 'Running'}
-                    >
-                      Run
-                    </button>
-                    <button
-                      className="action-button"
-                      onClick={pauseAgent}
-                      disabled={agentStatus !== 'Running'}
-                    >
-                      Pause
-                    </button>
-                    <button
-                      className="action-button danger"
-                      onClick={stopAgent}
-                      disabled={
-                        agentStatus === 'Idle' ||
-                        agentStatus === 'Stopped'
-                      }
-                    >
-                      Stop
-                    </button>
-                  </div>
-                </div>
+                <AgentControls
+                  agentStatus={agentStatus}
+                  onRun={runAgent}
+                  onPause={pauseAgent}
+                  onStop={stopAgent}
+                  description="Sample agent for testing dashboard interactions."
+                />
               </div>
 
+              {/* Recent activity */}
               <div className="content-panel">
                 <div className="section-heading">
                   <h2>Recent activity</h2>
+
                   <button
                     className="text-button"
                     onClick={() => setActivePage('Activity Logs')}
@@ -264,11 +163,16 @@ function App() {
                     View all →
                   </button>
                 </div>
-                {renderActivities(3)}
+
+                <ActivityLog
+                  activities={activities}
+                  limit={3}
+                />
               </div>
             </>
           )}
 
+          {/* AI Agents page */}
           {activePage === 'AI Agents' && (
             <div className="content-panel">
               <div className="section-heading">
@@ -276,53 +180,17 @@ function App() {
                 <span>1 demo agent</span>
               </div>
 
-              <div className="agent-card">
-                <div className="agent-info">
-                  <div className="workspace-icon">◈</div>
-                  <div>
-                    <h3>Demo Research Agent</h3>
-                    <p>
-                      Demonstrates state changes and activity feedback.
-                    </p>
-                  </div>
-                </div>
-
-                <span
-                  className={`state-badge ${statusClass(agentStatus)}`}
-                >
-                  {agentStatus}
-                </span>
-
-                <div className="action-buttons">
-                  <button
-                    className="action-button primary"
-                    onClick={runAgent}
-                    disabled={agentStatus === 'Running'}
-                  >
-                    Run
-                  </button>
-                  <button
-                    className="action-button"
-                    onClick={pauseAgent}
-                    disabled={agentStatus !== 'Running'}
-                  >
-                    Pause
-                  </button>
-                  <button
-                    className="action-button danger"
-                    onClick={stopAgent}
-                    disabled={
-                      agentStatus === 'Idle' ||
-                      agentStatus === 'Stopped'
-                    }
-                  >
-                    Stop
-                  </button>
-                </div>
-              </div>
+              <AgentControls
+                agentStatus={agentStatus}
+                onRun={runAgent}
+                onPause={pauseAgent}
+                onStop={stopAgent}
+                description="Demonstrates state changes and activity feedback."
+              />
             </div>
           )}
 
+          {/* MCP Connections page */}
           {activePage === 'MCP Connections' && (
             <div className="content-panel">
               <div className="section-heading">
@@ -333,6 +201,7 @@ function App() {
               <div className="agent-card">
                 <div className="agent-info">
                   <div className="workspace-icon">⌘</div>
+
                   <div>
                     <h3>Demo MCP Server</h3>
                     <p>
@@ -347,7 +216,9 @@ function App() {
                     isConnected ? 'connected' : 'disconnected'
                   }`}
                 >
-                  {isConnected ? 'Connected (demo)' : 'Disconnected'}
+                  {isConnected
+                    ? 'Connected (demo)'
+                    : 'Disconnected'}
                 </span>
 
                 <div className="action-buttons">
@@ -364,10 +235,12 @@ function App() {
             </div>
           )}
 
+          {/* Activity Logs page */}
           {activePage === 'Activity Logs' && (
             <div className="content-panel">
               <div className="section-heading">
                 <h2>Activity history</h2>
+
                 <button
                   className="text-button"
                   onClick={() => setActivities([])}
@@ -376,10 +249,12 @@ function App() {
                   Clear logs
                 </button>
               </div>
-              {renderActivities()}
+
+              <ActivityLog activities={activities} />
             </div>
           )}
 
+          {/* Footer */}
           <footer className="dashboard-footer">
             AINOS · Desktop UI development
             <span>Frontend prototype</span>
