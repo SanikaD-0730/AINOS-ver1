@@ -5,6 +5,7 @@ function AgentControls({
   onPause,
   onStop,
   description,
+  disabled = false,
 }) {
   const statusClass = agentStatus
     .toLowerCase()
@@ -17,9 +18,10 @@ function AgentControls({
     Stopped: 'Agent has been stopped',
   }
 
-  const canRun = agentStatus !== 'Running'
-  const canPause = agentStatus === 'Running'
-  const canStop = ['Running', 'Paused'].includes(agentStatus)
+  const canRun = agentStatus !== 'Running' && !disabled
+  const canPause = agentStatus === 'Running' && !disabled
+  const canStop =
+    ['Running', 'Paused'].includes(agentStatus) && !disabled
 
   return (
     <div className="agent-card">
@@ -40,10 +42,7 @@ function AgentControls({
           role="status"
           aria-live="polite"
         >
-          <span
-            className="state-indicator"
-            aria-hidden="true"
-          />
+          <span className="state-indicator" aria-hidden="true" />
           {agentStatus}
         </span>
 
@@ -61,7 +60,11 @@ function AgentControls({
           disabled={!canRun}
           aria-label="Run demo research agent"
         >
-          {agentStatus === 'Running' ? 'Running…' : '▶ Run'}
+          {disabled && agentStatus !== 'Running'
+            ? 'Please wait…'
+            : agentStatus === 'Running'
+              ? 'Running…'
+              : '▶ Run'}
         </button>
 
         <button
