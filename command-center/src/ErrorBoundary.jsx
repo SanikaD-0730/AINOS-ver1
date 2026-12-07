@@ -1,4 +1,3 @@
-
 import { Component } from 'react'
 
 class ErrorBoundary extends Component {
@@ -25,30 +24,52 @@ class ErrorBoundary extends Component {
   render() {
     if (this.state.hasError) {
       return (
-        <main className="error-fallback">
-          <div className="error-card">
-            <div className="error-icon" aria-hidden="true">
-              !
-            </div>
+        <div className="desktop-shell">
+          <header className="shell-topbar">
+            <span className="activities-button">Activities</span>
+            <span className="shell-clock">AINOS Recovery</span>
+            <span className="shell-indicators" aria-label="Recovery screen">
+              <span aria-hidden="true">!</span>
+            </span>
+          </header>
 
-            <p className="error-eyebrow">AINOS · RECOVERY</p>
-
-            <h1>Something went wrong</h1>
-
-            <p>
-              The dashboard encountered an unexpected error.
-              You can try rendering it again.
-            </p>
-
-            <button
-              type="button"
-              className="action-button primary"
-              onClick={this.handleRetry}
+          <main className="desktop-stage">
+            <section
+              className="application-window"
+              aria-label="AINOS recovery"
             >
-              Try again
-            </button>
-          </div>
-        </main>
+              <div className="application-window-titlebar">
+                <div className="window-controls" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </div>
+                <span>AINOS · Recovery</span>
+                <span className="window-title-spacer" />
+              </div>
+
+              <div className="application-window-body">
+                <section className="welcome-panel" role="alert">
+                  <div>
+                    <p className="eyebrow">AINOS · RECOVERY</p>
+                    <h2>Something went wrong</h2>
+                    <p>
+                      The dashboard encountered an unexpected error. You can
+                      try rendering it again.
+                    </p>
+                    <button
+                      type="button"
+                      className="button button-primary"
+                      onClick={this.handleRetry}
+                    >
+                      Try again
+                    </button>
+                  </div>
+                </section>
+              </div>
+            </section>
+          </main>
+        </div>
       )
     }
 

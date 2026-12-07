@@ -1,20 +1,25 @@
+@import "tailwindcss";
 
 :root {
   font-family: "Segoe UI", Arial, sans-serif;
-  color: #e8edf5;
-  background: #0b1020;
+  color: #edf3f6;
+  background: #0a1d2d;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  --bg: #0b1020;
-  --surface: #121a2b;
-  --surface-hover: #1b263a;
-  --border: #29354a;
-  --text: #e8edf5;
-  --text-muted: #98a6ba;
-  --accent: #6c8cff;
+  --bg: #0a1d2d;
+  --surface: #171f2a;
+  --surface-raised: #1e2935;
+  --surface-hover: #25333e;
+  --border: rgba(220, 233, 239, 0.12);
+  --text: #edf3f6;
+  --text-muted: #9aaab5;
+  --accent: #5ed7bf;
+  --danger: #ffaaaa;
+
+  color-scheme: dark;
 }
 
 * {
@@ -24,13 +29,12 @@
 html {
   min-width: 320px;
   min-height: 100%;
-  scroll-behavior: smooth;
 }
 
 body {
-  margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  margin: 0;
   background: var(--bg);
   color: var(--text);
 }
@@ -46,6 +50,10 @@ button {
   cursor: pointer;
 }
 
+button:disabled {
+  cursor: not-allowed;
+}
+
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
@@ -54,12 +62,27 @@ select:focus-visible {
   outline-offset: 3px;
 }
 
+img {
+  display: block;
+  max-width: 100%;
+}
+
 ::selection {
   background: var(--accent);
-  color: #ffffff;
+  color: #071b19;
 }
 
 #root {
-  min-height: 100vh;
   width: 100%;
+  min-height: 100vh;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

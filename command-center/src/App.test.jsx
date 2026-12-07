@@ -1,4 +1,3 @@
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 
@@ -135,6 +134,56 @@ describe('AINOS Dashboard', () => {
 
     expect(
       screen.getByRole('button', { name: 'Reset Demo' })
+    ).toBeInTheDocument()
+  })
+
+  it('opens and closes the workspace overview', async () => {
+    await renderDashboard()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Activities' }))
+
+    expect(
+      screen.getByRole('region', { name: 'Workspace overview' })
+    ).toBeInTheDocument()
+    expect(screen.getByText('Workspace 2')).toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Return to AINOS Overview' })
+    )
+
+    expect(
+      screen.getByRole('heading', { name: 'Welcome to AINOS' })
+    ).toBeInTheDocument()
+  })
+
+  it('filters the app grid and opens the selected module', async () => {
+    await renderDashboard()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Show Applications' })
+    )
+
+    const search = screen.getByRole('searchbox', {
+      name: 'Search applications',
+    })
+    fireEvent.change(search, { target: { value: 'MCP' } })
+
+    expect(
+      screen.getByRole('button', { name: 'MCP Connections' })
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'AI Agents' })
+    ).not.toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'MCP Connections' })
+    )
+
+    expect(
+      await screen.findByRole('button', { name: 'Connect demo' })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'MCP Connections' })
     ).toBeInTheDocument()
   })
 

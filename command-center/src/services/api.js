@@ -4,14 +4,33 @@ const API_BASE_URL = (
 ).replace(/\/+$/, '')
 
 async function request(endpoint, options = {}) {
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...options,
-    headers: {
-      Accept: 'application/json',
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...options.headers,
-    },
-  })
+  const headers = {
+    Accept: 'application/json',
+    ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+    ...options.headers,
+  }
+
+  let response
+  try {
+    response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      ...options,
+      headers,
+    })
+  } catch (networkError) {
+    if (API_BASE_URL.includes('localhost')) {
+      const fallbackUrl = API_BASE_URL.replace('localhost', '127.0.0.1')
+      try {
+        response = await fetch(`${fallbackUrl}${endpoint}`, {
+          ...options,
+          headers,
+        })
+      } catch {
+        throw networkError
+      }
+    } else {
+      throw networkError
+    }
+  }
 
   if (!response.ok) {
     let message = `Request failed with status ${response.status}`
