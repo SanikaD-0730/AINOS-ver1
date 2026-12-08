@@ -57,6 +57,10 @@ export const api = {
     return request('/health')
   },
 
+  getSystemOverview() {
+    return request('/system/overview')
+  },
+
   getAgents() {
     return request('/agents')
   },

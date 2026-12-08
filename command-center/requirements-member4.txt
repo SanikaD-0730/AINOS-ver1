@@ -1,2 +1,3 @@
 pywebview
 pytest
+psutil>=5.9.8
