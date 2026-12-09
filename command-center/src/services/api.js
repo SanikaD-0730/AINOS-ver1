@@ -3,27 +3,41 @@ const API_BASE_URL = (
   import.meta.env.VITE_AINOS_API_URL || 'http://localhost:8000'
 ).replace(/\/+$/, '')
 
+async function fetchWithTimeout(url, options, timeoutMs) {
+  if (!timeoutMs || typeof AbortController === 'undefined') {
+    return fetch(url, options)
+  }
+  const controller = new AbortController()
+  const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(url, { ...options, signal: controller.signal })
+  } finally {
+    globalThis.clearTimeout(timer)
+  }
+}
+
 async function request(endpoint, options = {}) {
+  const { timeoutMs = 8000, ...fetchOptions } = options
   const headers = {
     Accept: 'application/json',
-    ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-    ...options.headers,
+    ...(fetchOptions.body ? { 'Content-Type': 'application/json' } : {}),
+    ...fetchOptions.headers,
   }
 
   let response
   try {
-    response = await fetch(`${API_BASE_URL}${endpoint}`, {
-      ...options,
+    response = await fetchWithTimeout(`${API_BASE_URL}${endpoint}`, {
+      ...fetchOptions,
       headers,
-    })
+    }, timeoutMs)
   } catch (networkError) {
     if (API_BASE_URL.includes('localhost')) {
       const fallbackUrl = API_BASE_URL.replace('localhost', '127.0.0.1')
       try {
-        response = await fetch(`${fallbackUrl}${endpoint}`, {
-          ...options,
+        response = await fetchWithTimeout(`${fallbackUrl}${endpoint}`, {
+          ...fetchOptions,
           headers,
-        })
+        }, timeoutMs)
       } catch {
         throw networkError
       }
@@ -100,6 +114,67 @@ export const api = {
       `/mcp/connections/${encodeURIComponent(connectionId)}/disconnect`,
       { method: 'POST' }
     )
+  },
+
+  getPuneWeather(refresh = false) {
+    return request(`/weather/current${refresh ? '?refresh=true' : ''}`, { timeoutMs: 10000 })
+  },
+
+  getControlCenter() {
+    return request('/system/control-center', { timeoutMs: 12000 })
+  },
+
+  getWifiNetworks() {
+    return request('/system/wifi/networks', { timeoutMs: 12000 })
+  },
+
+  connectWifi(ssid, password) {
+    const payload = password ? { ssid, password } : { ssid }
+    return request('/system/wifi/connect', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      timeoutMs: 20000,
+    })
+  },
+
+  disconnectWifi() {
+    return request('/system/wifi/disconnect', { method: 'POST', timeoutMs: 10000 })
+  },
+
+  toggleBluetooth(enabled) {
+    return request('/system/bluetooth/toggle', {
+      method: 'POST',
+      body: JSON.stringify({ enabled }),
+      timeoutMs: 15000,
+    })
+  },
+
+  scanBluetooth() {
+    return request('/system/bluetooth/scan', { method: 'POST', timeoutMs: 25000 })
+  },
+
+  connectBluetooth(deviceId) {
+    return request('/system/bluetooth/connect', {
+      method: 'POST',
+      body: JSON.stringify({ device_id: deviceId }),
+      timeoutMs: 25000,
+    })
+  },
+
+  setBrightness(level) {
+    return request('/system/brightness', {
+      method: 'POST',
+      body: JSON.stringify({ level }),
+      timeoutMs: 10000,
+    })
+  },
+
+  setVolume(payload) {
+    return request('/system/volume', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      timeoutMs: 10000,
+    })
   },
 }
 

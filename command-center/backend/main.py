@@ -8,6 +8,9 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+from backend import system_controls, weather
 
 try:
     import psutil
@@ -20,12 +23,22 @@ app = FastAPI(
     version="0.3.0",
 )
 
+_DEFAULT_CORS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://[::1]:5173",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+]
+_ENV_CORS = [
+    origin.strip()
+    for origin in os.environ.get("AINOS_CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=_ENV_CORS or _DEFAULT_CORS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
@@ -272,3 +285,118 @@ def disconnect_mcp(connection_id: str):
         "connection": connection,
         "mode": "demo",
     }
+
+
+# ---------------------------------------------------------------------------
+# Live Weather (Pune, Maharashtra, India)
+# ---------------------------------------------------------------------------
+
+@app.get("/weather/current")
+@app.get("/weather/pune")
+def read_pune_weather(refresh: bool = False):
+    return weather.get_pune_weather(force_refresh=refresh)
+
+
+# ---------------------------------------------------------------------------
+# Native System Control Center
+# ---------------------------------------------------------------------------
+
+class WifiConnectRequest(BaseModel):
+    ssid: str = Field(..., min_length=1, max_length=32)
+    password: str | None = Field(default=None, max_length=128)
+
+
+class BluetoothToggleRequest(BaseModel):
+    enabled: bool
+
+
+class BluetoothConnectRequest(BaseModel):
+    device_id: str = Field(..., min_length=4, max_length=240)
+
+
+class BrightnessRequest(BaseModel):
+    level: int = Field(..., ge=0, le=100)
+
+
+class VolumeRequest(BaseModel):
+    level: int | None = Field(default=None, ge=0, le=100)
+    muted: bool | None = None
+
+
+@app.get("/system/control-center")
+def read_control_center():
+    return system_controls.get_control_center_snapshot()
+
+
+@app.get("/system/wifi")
+def read_wifi_status():
+    return system_controls.get_wifi_status()
+
+
+@app.get("/system/wifi/networks")
+def read_wifi_networks():
+    return system_controls.scan_wifi_networks()
+
+
+@app.post("/system/wifi/connect")
+def post_wifi_connect(body: WifiConnectRequest):
+    try:
+        return system_controls.connect_wifi(body.ssid, body.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/system/wifi/disconnect")
+def post_wifi_disconnect():
+    return system_controls.disconnect_wifi()
+
+
+@app.get("/system/bluetooth")
+def read_bluetooth_status():
+    return system_controls.get_bluetooth_status()
+
+
+@app.post("/system/bluetooth/toggle")
+def post_bluetooth_toggle(body: BluetoothToggleRequest):
+    return system_controls.toggle_bluetooth(body.enabled)
+
+
+@app.post("/system/bluetooth/scan")
+def post_bluetooth_scan():
+    return system_controls.scan_bluetooth_devices()
+
+
+@app.post("/system/bluetooth/connect")
+def post_bluetooth_connect(body: BluetoothConnectRequest):
+    try:
+        return system_controls.connect_bluetooth_device(body.device_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/system/brightness")
+def read_brightness():
+    return system_controls.get_brightness()
+
+
+@app.post("/system/brightness")
+def post_brightness(body: BrightnessRequest):
+    try:
+        return system_controls.set_brightness(body.level)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/system/volume")
+def read_volume():
+    return system_controls.get_volume()
+
+
+@app.post("/system/volume")
+def post_volume(body: VolumeRequest):
+    if body.level is None and body.muted is None:
+        raise HTTPException(status_code=400, detail="Provide 'level' and/or 'muted'.")
+    try:
+        return system_controls.set_volume(level=body.level, muted=body.muted)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

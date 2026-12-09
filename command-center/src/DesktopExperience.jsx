@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { api } from './services/api'
+import SystemControlPanel from './components/SystemControlPanel.jsx'
 
 const MODULES = [
   { id: 'overview', label: 'Overview', icon: '◉', description: 'System overview, device details, and performance status.' },
@@ -20,7 +22,15 @@ function getLisaIntroVoice() {
     || null
 }
 
-function LisaWelcome({ leaving, onSkip }) {
+function getTimeGreeting(date = new Date()) {
+  const hour = date.getHours()
+  if (hour >= 5 && hour < 12) return 'Good morning'
+  if (hour >= 12 && hour < 17) return 'Good afternoon'
+  if (hour >= 17 && hour < 22) return 'Good evening'
+  return 'Good night'
+}
+
+function LisaWelcome({ greeting, leaving, onSkip }) {
   return (
     <section className={'lisa-welcome' + (leaving ? ' is-leaving' : '')} aria-label="LISA welcome">
       <div className="welcome-sunset" />
@@ -29,7 +39,7 @@ function LisaWelcome({ leaving, onSkip }) {
       <div className="welcome-copy">
         <span className="welcome-overline">AINOS PERSONAL ASSISTANT</span>
         <h1>Welcome to AINOS</h1>
-        <p>Hello, I’m LISA. Your desktop is ready.</p>
+        <p>{greeting}, I’m LISA. Your desktop is ready.</p>
         <span className="welcome-sound" aria-hidden="true"><i /><i /><i /><i /><i /></span>
       </div>
       <button className="skip-intro" type="button" onClick={onSkip}>Skip intro <span aria-hidden="true">↗</span></button>
@@ -37,20 +47,105 @@ function LisaWelcome({ leaving, onSkip }) {
   )
 }
 
-function SunsetDesktop({ className = '' }) {
+function SunsetDesktop({ className = '', darkMode, onToggleDarkMode }) {
   const [now, setNow] = useState(() => new Date())
   const [systemMenuOpen, setSystemMenuOpen] = useState(true)
   const [activeModule, setActiveModule] = useState(null)
   const [voiceState, setVoiceState] = useState('idle')
   const [voiceMessage, setVoiceMessage] = useState('Tap the orb to speak with LISA')
   const [notice, setNotice] = useState('')
+  const [backendStatus, setBackendStatus] = useState('connecting')
+  const [backendError, setBackendError] = useState('')
+  const [controlState, setControlState] = useState(null)
+  const [systemOverview, setSystemOverview] = useState(null)
+  const [weatherState, setWeatherState] = useState({
+    loading: true,
+    available: false,
+    data: null,
+    error: '',
+  })
   const recognitionRef = useRef(null)
   const noticeTimerRef = useRef(null)
+  const didMountMenuRef = useRef(false)
+
+  const refreshSystemData = useCallback(async () => {
+    try {
+      const health = await api.getHealth()
+      if (health?.status !== 'ok') {
+        setBackendStatus('error')
+        setBackendError('Backend health check returned unexpected status.')
+        return
+      }
+      setBackendStatus('online')
+      setBackendError('')
+    } catch (err) {
+      const isHttpError = err?.message && /status \d+/i.test(err.message)
+      setBackendStatus(isHttpError ? 'error' : 'offline')
+      setBackendError(err?.message || 'Backend service is not reachable.')
+      return
+    }
+
+    const [ccRes, ovRes] = await Promise.allSettled([
+      api.getControlCenter(),
+      api.getSystemOverview(),
+    ])
+    if (ccRes.status === 'fulfilled') setControlState(ccRes.value)
+    if (ovRes.status === 'fulfilled') setSystemOverview(ovRes.value)
+    if (ccRes.status === 'rejected' && ovRes.status === 'rejected') {
+      setBackendStatus('error')
+      setBackendError(ccRes.reason?.message || 'System control endpoints failed.')
+    }
+  }, [])
+
+  const refreshWeather = useCallback(async (force = false) => {
+    try {
+      const data = await api.getPuneWeather(force)
+      if (data?.available) {
+        setWeatherState({ loading: false, available: true, data, error: data.error || '' })
+      } else {
+        setWeatherState({
+          loading: false,
+          available: false,
+          data: null,
+          error: data?.error || 'Live weather unavailable.',
+        })
+      }
+    } catch (err) {
+      setWeatherState((prev) => ({
+        loading: false,
+        available: Boolean(prev.data),
+        data: prev.data,
+        error: prev.data
+          ? `Refresh failed (${err.message}). Showing last cached reading.`
+          : 'Weather service unavailable (backend offline).',
+      }))
+    }
+  }, [])
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000)
-    return () => window.clearInterval(timer)
-  }, [])
+    const sysInit = window.setTimeout(() => { void refreshSystemData() }, 0)
+    const weatherInit = window.setTimeout(() => { void refreshWeather(false) }, 0)
+    const weatherPoll = window.setInterval(() => { void refreshWeather(false) }, 600_000)
+    const sysPoll = window.setInterval(() => { void refreshSystemData() }, 15_000)
+    return () => {
+      window.clearInterval(timer)
+      window.clearTimeout(sysInit)
+      window.clearTimeout(weatherInit)
+      window.clearInterval(weatherPoll)
+      window.clearInterval(sysPoll)
+    }
+  }, [refreshSystemData, refreshWeather])
+
+  useEffect(() => {
+    if (!didMountMenuRef.current) {
+      didMountMenuRef.current = true
+      return undefined
+    }
+    if (!systemMenuOpen) return undefined
+    const refreshOnOpen = window.setTimeout(() => { void refreshSystemData() }, 0)
+    return () => window.clearTimeout(refreshOnOpen)
+  }, [systemMenuOpen, refreshSystemData])
 
   useEffect(() => () => {
     recognitionRef.current?.stop()
@@ -146,7 +241,20 @@ function SunsetDesktop({ className = '' }) {
         </div>
         <time className="bar-clock">{currentTime}</time>
         <div className="bar-actions">
-          <span className="bar-indicator" title="Local mode">●</span>
+          <span
+            className={'bar-indicator is-' + backendStatus}
+            title={
+              backendStatus === 'online'
+                ? 'Backend online'
+                : backendStatus === 'connecting'
+                  ? 'Connecting to backend…'
+                  : backendStatus === 'error'
+                    ? (backendError || 'Backend error')
+                    : 'Backend offline'
+            }
+          >
+            ●
+          </span>
           <button className="system-menu-trigger" type="button" aria-expanded={systemMenuOpen} aria-controls="ainos-system-menu" onClick={() => setSystemMenuOpen((open) => !open)}><span className="menu-mark">A</span><span>AINOS</span><span aria-hidden="true">⌄</span></button>
         </div>
       </header>
@@ -154,10 +262,59 @@ function SunsetDesktop({ className = '' }) {
       <section className="weather-widget" aria-label="Date and weather">
         <div className="weather-date"><strong>{day}</strong><span>{dateLine}</span></div>
         <div className="weather-separator" />
-        <div className="weather-place">TODAY IN HAMBURG</div>
-        <h1>Overcast clouds,<br />with 7°C</h1>
-        <div className="weather-meta"><span>Feels like 5°C</span><span>Wind 6 km/h</span><span>Humidity 80%</span></div>
-        <small>Weather preview</small>
+        <div className="weather-place-row">
+          <span className="weather-place">PUNE, MAHARASHTRA</span>
+          <button
+            type="button"
+            className="weather-refresh"
+            aria-label="Refresh Pune weather"
+            title="Refresh weather"
+            onClick={() => {
+              setWeatherState((prev) => ({ ...prev, loading: true }))
+              void refreshWeather(true)
+            }}
+          >
+            ↻
+          </button>
+        </div>
+        {weatherState.loading && !weatherState.data ? (
+          <>
+            <h1>Loading Pune<br />weather…</h1>
+            <small>Connecting to weather provider</small>
+          </>
+        ) : weatherState.available && weatherState.data ? (
+          <>
+            <h1>
+              <span className="weather-icon" aria-hidden="true">{weatherState.data.icon}</span>{' '}
+              {weatherState.data.condition},<br />
+              {Math.round(weatherState.data.temperature_c)}°C
+            </h1>
+            <div className="weather-meta">
+              <span>
+                Feels like {Number.isFinite(weatherState.data.feels_like_c) ? `${Math.round(weatherState.data.feels_like_c)}°C` : '—'}
+              </span>
+              <span>
+                Wind {Number.isFinite(weatherState.data.wind_speed_kmh) ? `${Math.round(weatherState.data.wind_speed_kmh)} km/h` : '—'}
+              </span>
+              <span>
+                Humidity {Number.isFinite(weatherState.data.humidity_percent) ? `${Math.round(weatherState.data.humidity_percent)}%` : '—'}
+              </span>
+            </div>
+            <small>
+              Updated{' '}
+              {weatherState.data.updated_at
+                ? new Date(weatherState.data.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                : 'recently'}
+              {weatherState.data.stale ? ' · Cached (offline)' : weatherState.data.cached ? ' · Cached' : ' · Live'}
+            </small>
+            {weatherState.error && <small className="weather-warn">{weatherState.error}</small>}
+          </>
+        ) : (
+          <>
+            <h1>Weather<br />unavailable</h1>
+            <small className="weather-warn">{weatherState.error || 'Connect backend for live Pune weather.'}</small>
+          </>
+        )}
       </section>
 
       <section className={'voice-orb voice-' + voiceState} aria-label="LISA voice panel">
@@ -175,19 +332,35 @@ function SunsetDesktop({ className = '' }) {
         <button type="button" onClick={() => openModule('activity')}><span>▤</span><small>Activity</small></button>
       </section>
 
-      {systemMenuOpen && <section className="system-menu-popover" id="ainos-system-menu" aria-label="AINOS system menu">
-        <div className="popover-heading"><span>AINOS</span><small>SYSTEM</small></div>
-        <div className="popover-columns">
-          <div>{['Home', 'Desktop', 'Documents', 'Music', 'Pictures', 'Videos', 'Downloads'].map((item, index) => <button key={item} type="button" onClick={() => index === 0 ? openModule('overview') : openUtility(item, item + ' is available in the local desktop preview. Connect the backend to browse device content.')}><span>{['⌂', '▦', '▤', '♫', '▧', '▣', '↓'][index]}</span>{item}</button>)}</div>
-          <div>{[['Computer', '▣'], ['File System', '▰'], ['Network', '◉'], ['Settings', '⚙']].map(([item, icon]) => <button key={item} type="button" onClick={() => item === 'Computer' ? openModule('overview') : openUtility(item, item + ' controls will appear here when the local service is connected.')}><span>{icon}</span>{item}</button>)}</div>
-        </div>
-        <div className="popover-footer">LOCAL DESKTOP · BACKEND OFFLINE</div>
-      </section>}
+      {systemMenuOpen && (
+        <SystemControlPanel
+          backendStatus={backendStatus}
+          backendError={backendError}
+          controlState={controlState}
+          onControlStateChange={setControlState}
+          systemOverview={systemOverview}
+          darkMode={darkMode}
+          onToggleDarkMode={onToggleDarkMode}
+          currentTime={currentTime}
+          onRefreshAll={refreshSystemData}
+        />
+      )}
 
       {activeModule && <section className="module-window" role="dialog" aria-modal="false" aria-labelledby="active-module-title">
         <header><span className="module-window-icon">{activeModule.icon}</span><h2 id="active-module-title">{activeModule.label}</h2><button type="button" aria-label="Close module" onClick={() => setActiveModule(null)}>×</button></header>
         <p>{activeModule.description}</p>
-        {activeModule.id === 'overview' && <div className="local-metrics"><span>CPU <b>—</b></span><span>RAM <b>—</b></span><span>Disk <b>—</b></span><small>Live device details will appear when the backend is connected.</small></div>}
+        {activeModule.id === 'overview' && (
+          <div className="local-metrics">
+            <span>CPU <b>{Number.isFinite(systemOverview?.cpu?.usage_percent) ? `${Math.round(systemOverview.cpu.usage_percent)}%` : '—'}</b></span>
+            <span>RAM <b>{Number.isFinite(systemOverview?.memory?.percent) ? `${Math.round(systemOverview.memory.percent)}%` : '—'}</b></span>
+            <span>Disk <b>{Number.isFinite(systemOverview?.disk?.percent) ? `${Math.round(systemOverview.disk.percent)}%` : '—'}</b></span>
+            <small>
+              {backendStatus === 'online' && systemOverview?.hostname
+                ? `${systemOverview.hostname} · ${systemOverview.os_name}`
+                : 'Live device details will appear when the backend is connected.'}
+            </small>
+          </div>
+        )}
         {activeModule.id !== 'overview' && <div className="module-placeholder">Preview mode · Connect the backend later</div>}
       </section>}
 
@@ -200,6 +373,8 @@ function SunsetDesktop({ className = '' }) {
 }
 
 export default function DesktopExperience() {
+  const [greeting] = useState(() => getTimeGreeting())
+  const [darkMode, setDarkMode] = useState(false)
   const [phase, setPhase] = useState('welcome')
   const phaseRef = useRef('welcome')
   const timers = useRef([])
@@ -217,7 +392,7 @@ export default function DesktopExperience() {
     let voicesTimer
     const speakWelcome = () => {
       if (utterance || phaseRef.current !== 'welcome') return
-      utterance = new SpeechSynthesisUtterance('Welcome to AINOS. I’m Lisa. Your desktop is ready.')
+      utterance = new SpeechSynthesisUtterance(`Welcome to AINOS. ${greeting}, I’m Lisa. Your desktop is ready.`)
       const preferredVoice = getLisaIntroVoice()
       if (preferredVoice) utterance.voice = preferredVoice
       utterance.rate = 0.92
@@ -239,12 +414,16 @@ export default function DesktopExperience() {
       timers.current.forEach(window.clearTimeout)
       window.speechSynthesis?.cancel()
     }
-  }, [enterDesktop])
+  }, [enterDesktop, greeting])
 
   return (
-    <div className="experience-root">
-      <SunsetDesktop className={phase === 'welcome' ? 'desktop-waiting' : 'desktop-revealed'} />
-      {phase !== 'desktop' && <LisaWelcome leaving={phase === 'leaving'} onSkip={enterDesktop} />}
+    <div className={'experience-root' + (darkMode ? ' theme-dark' : '')}>
+      <SunsetDesktop
+        className={phase === 'welcome' ? 'desktop-waiting' : 'desktop-revealed'}
+        darkMode={darkMode}
+        onToggleDarkMode={() => setDarkMode((prev) => !prev)}
+      />
+      {phase !== 'desktop' && <LisaWelcome greeting={greeting} leaving={phase === 'leaving'} onSkip={enterDesktop} />}
     </div>
   )
 }
