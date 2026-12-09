@@ -1,7 +1,6 @@
-import AssistantDesktop from './AssistantDesktop.jsx'
-import './AssistantDesktop.css'
+import DesktopExperience from './DesktopExperience.jsx'
+import './DesktopExperience.css'
 
 export default function App() {
-  return <AssistantDesktop />
+  return <DesktopExperience />
 }
-
